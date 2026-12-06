@@ -1,11 +1,11 @@
-# chatDCL flash 1.0
+# chatDCL flash 1.1
 
-**一个从零训练、5,868,800 参数的中文对话模型，权重是标准 GGUF，能直接在 llama.cpp / Ollama 里跑。**
+**一个从零训练、7,155,360 参数的中文对话模型，权重是标准 GGUF，能直接在 llama.cpp / Ollama 里跑。**
 
 训练代码不到 700 行，不含任何第三方模型，从分词器到 GGUF 导出全部自己写。它的目标不是"好用"，而是**把一个小语言模型的完整链路走通**：语料 → 分词 → 训练 → 导出 GGUF → 在通用推理引擎上跑起来。
 
 ```
-$ llama-cli -m chatDCL-5.9M-q8_0.gguf --jinja -c 512 -n 64
+$ llama-cli -m chatDCL-7.2M-q8_0.gguf --jinja -c 512 -n 64
 > 你好
 ```
 
@@ -13,10 +13,10 @@ $ llama-cli -m chatDCL-5.9M-q8_0.gguf --jinja -c 512 -n 64
 
 | 项目 | 值 |
 |---|---|
-| 参数量 | **5,868,800** |
+| 参数量 | **7,155,360** |
 | 架构 | LLaMA 风格 decoder-only（RoPE + RMSNorm + SwiGLU + 无 bias + 权重共享） |
-| 层数 / 头数 | 6 / 8（KV 头同 8，head_dim 32） |
-| 隐藏宽度 | 256，FFN 宽度 704 |
+| 层数 / 头数 | 6 / 9（KV 头同 9，head_dim 32） |
+| 隐藏宽度 | 288，FFN 宽度 768 |
 | 上下文 | 384 token |
 | 词表 | 4096 = 5 个特殊 token + 3835 个汉字 + 256 个 `<0xNN>` 字节回退 |
 | 位置编码 | RoPE，base 10000，全维度 32 |
@@ -31,6 +31,7 @@ $ llama-cli -m chatDCL-5.9M-q8_0.gguf --jinja -c 512 -n 64
 | 字表覆盖 | 5,543 个不同字符，保留高频 3,835 个（覆盖 99.914%），其余走字节回退 |
 | 优化器 | AdamW，lr 2e-3 余弦退火到 2e-4，warmup 100，weight decay 0.01，梯度裁剪 1.0 |
 | 损失 | 只对 `<|assistant|>` 到 `<|end|>` 的答案 token 回传梯度（`--answer-mask`，默认开） |
+| 训练过程 | 5.9M 从头训 3000 步 → `grow.py` 扩宽到 7.16M（保持函数基本不变）→ 续训到 6000 步 |
 
 ## 在 llama.cpp 里跑
 
@@ -38,11 +39,11 @@ $ llama-cli -m chatDCL-5.9M-q8_0.gguf --jinja -c 512 -n 64
 
 ```bash
 # 交互对话
-llama-cli -m chatDCL-5.9M-q8_0.gguf --jinja -c 512 -t 4 --temp 0.3 -n 64
+llama-cli -m chatDCL-7.2M-q8_0.gguf --jinja -c 512 -t 4 --temp 0.3 -n 64
 > 你好
 
 # 起一个 OpenAI 兼容服务，之后发的就是标准 messages 格式
-llama-server -m chatDCL-5.9M-q8_0.gguf --jinja --port 8080 -c 384
+llama-server -m chatDCL-7.2M-q8_0.gguf --jinja --port 8080 -c 384
 curl http://127.0.0.1:8080/v1/chat/completions -d '{"messages":[{"role":"user","content":"你好"}]}'
 ```
 
@@ -67,7 +68,7 @@ python prepare_data.py            # 语料 -> vocab.json + train.bin / val.bin
 python train.py --steps 3000      # 训练（CPU 也能跑）
 
 python export_gguf.py             # 导出 f32 GGUF
-llama-quantize chatDCL-5.9M-f32.gguf chatDCL-5.9M-q8_0.gguf q8_0
+llama-quantize chatDCL-7.2M-f32.gguf chatDCL-7.2M-q8_0.gguf q8_0
 ```
 
 ## 目录结构
@@ -80,7 +81,8 @@ chatDCL/
 ├─ prepare_data.py     语料 -> 词表与 token 流
 ├─ model.py            RoPE / RMSNorm / SwiGLU 的 LLaMA 风格实现
 ├─ train.py            训练循环、验证、检查点、训练中抽样
-├─ export_gguf.py      .pt -> GGUF（llama 架构，含 q/k 置换）
+├─ export_gguf.py      .pt -> GGUF（llama 架构，含 q/k 置换与对话模板）
+├─ grow.py             5.9M -> 7.16M：净宽扩宽，不从头重训
 ├─ Modelfile           Ollama 模板
 ├─ data/               corpus*.txt 语料
 └─ checkpoints/        last.pt / best.pt（1m/ 下是旧版模型与 GGUF）
@@ -94,18 +96,17 @@ chatDCL/
 
 ## 实际输出
 
-q8_0 + llama.cpp，temp 0.75 / top_p 0.9 / repeat_penalty 1.15，3000 步的检查点：
+q8_0 + llama.cpp，temp 0.3 / top_p 0.9 / repeat_penalty 1.15，6000 步的检查点：
 
 | 输入 | 输出 |
 |---|---|
-| 你好 | 你是大山炮 |
-| 早上好 | 你吃了吗？ |
-| 今天天气怎么样 | 是主人，你说呢？ |
-| 我有点难过 | 那就一巴子的男朋友。 |
-| 你能陪我聊天吗 | 嗯啊，好好休息吧 |
-| 晚安 | 是啊，太多了 |
+| 你好 | 我的麻麻你啦 |
+| 今天天气怎么样 | 不是她们俩吗？ |
+| 我有点难过 | 有啊，比你大很多 |
+| 早上好 | 主人别难过，你还有我 |
+| 晚安 | 晚安，云帮主，愿星族照亮你前行的道路 |
 
-句子通顺、语法正确，但意思经常对不上。3000 步时 train 1.98 / val 2.29（均为答案 token 口径，val 还在降，没到过拟合）。这版的水平就是"小黄鸡语料的平均嘴替"，不是助手。
+句子通顺、断句自然，但意思经常对不上。6000 步时 train 1.64 / val 2.05（答案 token 口径），比 5.9M 版同口径的 2.33 降了 0.28。语料是小黄鸡对话集，所以它学到的就是"小黄鸡的平均嘴替"——更像人说话，不代表更懂你在说什么。
 
 ## 已知限制
 
@@ -127,10 +128,11 @@ q8_0 + llama.cpp，temp 0.75 / top_p 0.9 / repeat_penalty 1.15，3000 步的检�
 | 阶段 | 做法 | 参数量 |
 |---|---|---|
 | ✅ v0.1 | 1M 版，验证 llama.cpp 全链路 | 1.0M |
-| ✅ **flash 1.0** | 当前版本：5.9M + 527 万字语料 | 5.9M |
+| ✅ v0.2 | 5.9M 版，3000 步，val 2.29 | 5.9M |
+| ✅ **flash 1.1** | 当前版本：扩宽到 7.16M 再续训 3000 步 | 7.16M |
 | 下一步 | 词表换 BPE，语料换许可清晰的 5000 万字 | 20M |
 | 之后 | 多轮上下文 1024，SFT 对齐 | 20M+ |
 
 ---
 
-English: **chatDCL flash 1.0** is a 5.87M-parameter Chinese chat model trained from scratch (no pretrained weights), shipped as standard GGUF. It runs on llama.cpp and Ollama with a built-in chat template; the conversion is verified token-for-token against the PyTorch reference. It is a pipeline demo, not a useful assistant. The repo contains code only — training data and weights are not distributed.
+English: **chatDCL flash 1.1** is a 7.16M-parameter Chinese chat model trained from scratch (no pretrained weights), shipped as standard GGUF. It runs on llama.cpp and Ollama with a built-in chat template; the conversion is verified token-for-token against the PyTorch reference. It is a pipeline demo, not a useful assistant. The repo contains code only — training data and weights are not distributed.

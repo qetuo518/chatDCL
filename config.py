@@ -8,9 +8,10 @@ PRESETS = {
     # 名字       层数  头数  宽度  上下文   ffn 宽度   参数量(约)
     "1M":   dict(n_layer=3, n_head=4, d_model=128, block_size=256, n_ff=352),   # ~1.01M
     "5M":   dict(n_layer=6, n_head=8, d_model=256, block_size=384, n_ff=704),   # ~5.9M
+    "7M":   dict(n_layer=6, n_head=9, d_model=288, block_size=384, n_ff=768),   # ~7.16M，head_dim 保持 32
     "20M":  dict(n_layer=8, n_head=8, d_model=512, block_size=512, n_ff=1408),  # ~20M
 }
-PRESET = "5M"
+PRESET = "7M"
 
 MODEL = dict(
     PRESETS[PRESET],

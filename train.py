@@ -136,7 +136,11 @@ def main():
     if args.resume and os.path.exists(ckpt_path):
         ck = torch.load(ckpt_path, map_location=device)
         model.load_state_dict(ck["model"])
-        opt.load_state_dict(ck["opt"])
+        if "opt" in ck:
+            try:
+                opt.load_state_dict(ck["opt"])
+            except ValueError:
+                print("优化器状态和模型形状对不上（模型被扩宽过），重新初始化优化器")
         start_step = ck["step"]
         best_val = ck.get("best_val", best_val)
         print(f"从第 {start_step} 步继续")
