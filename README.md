@@ -1,22 +1,35 @@
 # chatDCL flash 1.1
 
-**一个从零训练、7,155,360 参数的中文对话模型，权重是标准 GGUF，能直接在 llama.cpp / Ollama 里跑。**
+**一个从零训练、7,984,800 参数（8M 档）的中文对话模型，权重是标准 GGUF，能直接在 llama.cpp / Ollama / 手机上跑。**
 
 训练代码不到 700 行，不含任何第三方模型，从分词器到 GGUF 导出全部自己写。它的目标不是"好用"，而是**把一个小语言模型的完整链路走通**：语料 → 分词 → 训练 → 导出 GGUF → 在通用推理引擎上跑起来。
 
 ```
-$ llama-cli -m chatDCL-7.2M-q8_0.gguf --jinja -c 512 -n 64
+$ llama-cli -m chatDCL-8.0M-q8_0.gguf --jinja -c 512 -n 64 --temp 0
 > 你好
+我是小通
 ```
+
+## 下载现成权重
+
+不用自己训，直接拿走：
+
+| 文件 | 量化 | 大小 | 链接 |
+|---|---|---|---|
+| chatDCL-8.0M-f32.gguf | F32 | 35 MB | [下载](https://github.com/qetuo518/chatDCL/releases/download/v1.1/chatDCL-8.0M-f32.gguf) |
+| chatDCL-8.0M-q8_0.gguf | Q8_0 | 9.4 MB | [下载](https://github.com/qetuo518/chatDCL/releases/download/v1.1/chatDCL-8.0M-q8_0.gguf) |
+| chatDCL-8.0M-q4_0.gguf | Q4_0 | 5.6 MB | [下载](https://github.com/qetuo518/chatDCL/releases/download/v1.1/chatDCL-8.0M-q4_0.gguf) |
+
+推荐 q8_0：9.4 MB，手机（Termux + 自编译 llama.cpp）跑 64 token 只需几秒。
 
 ## 模型规格
 
 | 项目 | 值 |
 |---|---|
-| 参数量 | **7,155,360** |
+| 参数量 | **7,984,800**（8M 档，词表与 lm_head 共享） |
 | 架构 | LLaMA 风格 decoder-only（RoPE + RMSNorm + SwiGLU + 无 bias + 权重共享） |
 | 层数 / 头数 | 6 / 9（KV 头同 9，head_dim 32） |
-| 隐藏宽度 | 288，FFN 宽度 768 |
+| 隐藏宽度 | 288，FFN 宽度 928 |
 | 上下文 | 384 token |
 | 词表 | 4096 = 5 个特殊 token + 3835 个汉字 + 256 个 `<0xNN>` 字节回退 |
 | 位置编码 | RoPE，base 10000，全维度 32 |
@@ -31,7 +44,7 @@ $ llama-cli -m chatDCL-7.2M-q8_0.gguf --jinja -c 512 -n 64
 | 字表覆盖 | 5,543 个不同字符，保留高频 3,835 个（覆盖 99.914%），其余走字节回退 |
 | 优化器 | AdamW，lr 2e-3 余弦退火到 2e-4，warmup 100，weight decay 0.01，梯度裁剪 1.0 |
 | 损失 | 只对 `<|assistant|>` 到 `<|end|>` 的答案 token 回传梯度（`--answer-mask`，默认开） |
-| 训练过程 | 5.9M 从头训 3000 步 → `grow.py` 扩宽到 7.16M（保持函数基本不变）→ 续训到 6000 步 |
+| 训练过程 | 5.9M 从头训 3000 步 → `grow.py` 扩宽到 7.98M（保持函数基本不变）→ 续训到 6400 步 |
 
 ## 在 llama.cpp 里跑
 
@@ -39,13 +52,15 @@ $ llama-cli -m chatDCL-7.2M-q8_0.gguf --jinja -c 512 -n 64
 
 ```bash
 # 交互对话
-llama-cli -m chatDCL-7.2M-q8_0.gguf --jinja -c 512 -t 4 --temp 0.3 -n 64
+llama-cli -m chatDCL-8.0M-q8_0.gguf --jinja -c 512 -t 4 --temp 0 -n 64
 > 你好
 
 # 起一个 OpenAI 兼容服务，之后发的就是标准 messages 格式
-llama-server -m chatDCL-7.2M-q8_0.gguf --jinja --port 8080 -c 384
+llama-server -m chatDCL-8.0M-q8_0.gguf --jinja --port 8080 -c 384
 curl http://127.0.0.1:8080/v1/chat/completions -d '{"messages":[{"role":"user","content":"你好"}]}'
 ```
+
+**必须用 `--temp 0`（贪心解码）。** 8M 这个尺寸的输出分布太平，温度调到 0.3 就足以让冷僻字压过常用字，输出会变成"我的麻麻你啦"这种乱码——看起来像加载坏了，其实只是采样问题。想增加变化用 `--repeat-penalty 1.15`，别动温度。
 
 模型底层只认三个特殊 token：`<|user|>`、`<|assistant|>`、`<|end|>`，模板做的就是把你的一句话包成 `<|user|>你好<|end|><|assistant|>`。别用 `--chat-template chatml` 之类的其他模板覆盖，词表里没有那些 token，输入会变成乱码。
 
@@ -68,7 +83,7 @@ python prepare_data.py            # 语料 -> vocab.json + train.bin / val.bin
 python train.py --steps 3000      # 训练（CPU 也能跑）
 
 python export_gguf.py             # 导出 f32 GGUF
-llama-quantize chatDCL-7.2M-f32.gguf chatDCL-7.2M-q8_0.gguf q8_0
+llama-quantize chatDCL-8.0M-f32.gguf chatDCL-8.0M-q8_0.gguf q8_0
 ```
 
 ## 扩容但不用从头训
@@ -157,17 +172,19 @@ chatDCL/
 
 ## 实际输出
 
-q8_0 + llama.cpp，temp 0.3 / top_p 0.9 / repeat_penalty 1.15，6000 步的检查点：
+q8_0 + llama.cpp，**`--temp 0` 贪心解码**，6400 步的 8M 检查点（train 1.64 / val 2.05，答案 token 口径）：
 
 | 输入 | 输出 |
 |---|---|
-| 你好 | 我的麻麻你啦 |
-| 今天天气怎么样 | 不是她们俩吗？ |
-| 我有点难过 | 有啊，比你大很多 |
-| 早上好 | 主人别难过，你还有我 |
-| 晚安 | 晚安，云帮主，愿星族照亮你前行的道路 |
+| 你好 | 我是小通 |
+| 你是谁 | 我是小通 |
+| 今天天气怎么样 | 你不是也没睡么 |
+| 我好累 | 我也是 |
+| 讲个笑话 | 我可爱的小妹 在用手机看海面宝宝 这种方式雷到我了 小小年纪高智商 哥哥佩服 |
+| 1+1等于几 | 你猜 |
+| 你喜欢我吗 | 我喜欢你你男朋友会揍我的 |
 
-句子通顺、断句自然，但意思经常对不上。6000 步时 train 1.64 / val 2.05（答案 token 口径），比 5.9M 版同口径的 2.33 降了 0.28。语料是网络中文短对话，所以 chatDCL 学到的是这类口语对话的平均腔调——更像人说话，不代表更懂你在说什么。
+句子通顺、断句自然，但内容只是语料里学来的答法，"我是小通"是语料中固定的自报身份。同一批题换成 `--temp 0.3` 就会输出"我的麻麻你啦""仿妻"这类乱码——**这个尺寸对温度极其敏感，务必贪心解码**。语料是网络中文短对话，所以 chatDCL 学到的是这类口语对话的平均腔调——更像人说话，不代表更懂你在说什么。
 
 ## 已知限制
 
@@ -181,8 +198,8 @@ q8_0 + llama.cpp，temp 0.3 / top_p 0.9 / repeat_penalty 1.15，6000 步的检�
 - [x] LICENSE（MIT）
 - [x] requirements / .gitignore / Ollama Modelfile
 - [x] 可复现的训练与导出脚本
-- [ ] ⚠️ **语料授权**：训练语料是网络上流传的中文对话数据集，来源与许可不明确。所以这个仓库**只放代码，不分发语料和权重**；要权重请自己按下面的步骤重训。想发布可再分发的权重，请换成 LCCC 等许可清晰的数据集
-- [ ] 需要时把 GGUF 挂到 release（仓库里 `.gitignore` 已排除大文件）
+- [ ] ⚠️ **语料授权**：训练语料是网络上流传的中文对话数据集（COIG-CQIA + 小黄鸡等），来源与许可不明确。release 里的权重仅作技术演示，请勿商用；仓库不放语料本体，`data/corpus.txt` 只是一小段格式示例。要可再分发的权重请用 LCCC 等许可清晰的数据集重训
+- [x] GGUF 已挂到 [release v1.1](https://github.com/qetuo518/chatDCL/releases/tag/v1.1)
 
 ## Roadmap
 
@@ -190,10 +207,11 @@ q8_0 + llama.cpp，temp 0.3 / top_p 0.9 / repeat_penalty 1.15，6000 步的检�
 |---|---|---|
 | ✅ v0.1 | 1M 版，验证 llama.cpp 全链路 | 1.0M |
 | ✅ v0.2 | 5.9M 版，3000 步，val 2.29 | 5.9M |
-| ✅ **flash 1.1** | 当前版本：扩宽到 7.16M 再续训 3000 步 | 7.16M |
-| 下一步 | 词表换 BPE，语料换许可清晰的 5000 万字 | 20M |
+| ✅ **flash 1.1** | 当前版本：[v1.1 release](https://github.com/qetuo518/chatDCL/releases/tag/v1.1)，扩宽到 7.98M 再续训到 6400 步，val 2.05 | 8.0M |
+| 进行中 | 语料扩到 2470 万字，容量抬到 10M（7 层），重训 2000 步 | 10.0M |
+| 下一步 | 词表换 16k BPE，语料换许可清晰的 5000 万字 | 20M |
 | 之后 | 多轮上下文 1024，SFT 对齐 | 20M+ |
 
 ---
 
-English: **chatDCL flash 1.1** is a 7.16M-parameter Chinese chat model trained from scratch (no pretrained weights), shipped as standard GGUF. It runs on llama.cpp and Ollama with a built-in chat template; the conversion is verified token-for-token against the PyTorch reference. It is a pipeline demo, not a useful assistant. The repo contains code only — training data and weights are not distributed.
+English: **chatDCL flash 1.1** is a 7.98M-parameter Chinese chat model trained from scratch (no pretrained weights), shipped as standard GGUF. It runs on llama.cpp and Ollama with a built-in chat template; the conversion is verified token-for-token against the PyTorch reference. Weights are on the v1.1 release page. It is a pipeline demo, not a useful assistant — and at this size it must be decoded greedily (`--temp 0`), otherwise sampling noise dominates.
