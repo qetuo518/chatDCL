@@ -1,4 +1,4 @@
-# chatDCL flash 1.1
+# chatDCL flash 1.0
 
 **一个从零训练、7,984,800 参数（8M 档）的中文对话模型，权重是标准 GGUF，能直接在 llama.cpp / Ollama / 手机上跑。**
 
@@ -16,9 +16,9 @@ $ llama-cli -m chatDCL-8.0M-q8_0.gguf --jinja -c 512 -n 64 --temp 0
 
 | 文件 | 量化 | 大小 | 链接 |
 |---|---|---|---|
-| chatDCL-8.0M-f32.gguf | F32 | 35 MB | [下载](https://github.com/qetuo518/chatDCL/releases/download/v1.1/chatDCL-8.0M-f32.gguf) |
-| chatDCL-8.0M-q8_0.gguf | Q8_0 | 9.4 MB | [下载](https://github.com/qetuo518/chatDCL/releases/download/v1.1/chatDCL-8.0M-q8_0.gguf) |
-| chatDCL-8.0M-q4_0.gguf | Q4_0 | 5.6 MB | [下载](https://github.com/qetuo518/chatDCL/releases/download/v1.1/chatDCL-8.0M-q4_0.gguf) |
+| chatDCL-8.0M-f32.gguf | F32 | 35 MB | [下载](https://github.com/qetuo518/chatDCL/releases/download/v1.0/chatDCL-8.0M-f32.gguf) |
+| chatDCL-8.0M-q8_0.gguf | Q8_0 | 9.4 MB | [下载](https://github.com/qetuo518/chatDCL/releases/download/v1.0/chatDCL-8.0M-q8_0.gguf) |
+| chatDCL-8.0M-q4_0.gguf | Q4_0 | 5.6 MB | [下载](https://github.com/qetuo518/chatDCL/releases/download/v1.0/chatDCL-8.0M-q4_0.gguf) |
 
 推荐 q8_0：9.4 MB，手机（Termux + 自编译 llama.cpp）跑 64 token 只需几秒。
 
@@ -199,7 +199,7 @@ q8_0 + llama.cpp，**`--temp 0` 贪心解码**，6400 步的 8M 检查点（trai
 - [x] requirements / .gitignore / Ollama Modelfile
 - [x] 可复现的训练与导出脚本
 - [ ] ⚠️ **语料授权**：训练语料是网络上流传的中文对话数据集（COIG-CQIA + 小黄鸡等），来源与许可不明确。release 里的权重仅作技术演示，请勿商用；仓库不放语料本体，`data/corpus.txt` 只是一小段格式示例。要可再分发的权重请用 LCCC 等许可清晰的数据集重训
-- [x] GGUF 已挂到 [release v1.1](https://github.com/qetuo518/chatDCL/releases/tag/v1.1)
+- [x] GGUF 已挂到 [release v1.0](https://github.com/qetuo518/chatDCL/releases/tag/v1.0)
 
 ## Roadmap
 
@@ -207,11 +207,11 @@ q8_0 + llama.cpp，**`--temp 0` 贪心解码**，6400 步的 8M 检查点（trai
 |---|---|---|
 | ✅ v0.1 | 1M 版，验证 llama.cpp 全链路 | 1.0M |
 | ✅ v0.2 | 5.9M 版，3000 步，val 2.29 | 5.9M |
-| ✅ **flash 1.1** | 当前版本：[v1.1 release](https://github.com/qetuo518/chatDCL/releases/tag/v1.1)，扩宽到 7.98M 再续训到 6400 步，val 2.05 | 8.0M |
+| ✅ **flash 1.0** | 当前版本：[v1.0 release](https://github.com/qetuo518/chatDCL/releases/tag/v1.0)，扩宽到 7.98M 再续训到 6400 步，val 2.05 | 8.0M |
 | 进行中 | 语料扩到 2470 万字，容量抬到 10M（7 层），重训 2000 步 | 10.0M |
 | 下一步 | 词表换 16k BPE，语料换许可清晰的 5000 万字 | 20M |
 | 之后 | 多轮上下文 1024，SFT 对齐 | 20M+ |
 
 ---
 
-English: **chatDCL flash 1.1** is a 7.98M-parameter Chinese chat model trained from scratch (no pretrained weights), shipped as standard GGUF. It runs on llama.cpp and Ollama with a built-in chat template; the conversion is verified token-for-token against the PyTorch reference. Weights are on the v1.1 release page. It is a pipeline demo, not a useful assistant — and at this size it must be decoded greedily (`--temp 0`), otherwise sampling noise dominates.
+English: **chatDCL flash 1.0** is a 7.98M-parameter Chinese chat model trained from scratch (no pretrained weights), shipped as standard GGUF. It runs on llama.cpp and Ollama with a built-in chat template; the conversion is verified token-for-token against the PyTorch reference. Weights are on the v1.0 release page. It is a pipeline demo, not a useful assistant — and at this size it must be decoded greedily (`--temp 0`), otherwise sampling noise dominates.
