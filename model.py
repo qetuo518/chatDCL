@@ -57,9 +57,10 @@ class Attention(nn.Module):
         k = self.k_proj(x).view(B, T, self.n_head, self.head_dim).transpose(1, 2)
         v = self.v_proj(x).view(B, T, self.n_head, self.head_dim).transpose(1, 2)
         q, k = apply_rope(q, cos, sin), apply_rope(k, cos, sin)
-        y = F.scaled_dot_product_attention(
-            q, k, v, is_causal=True, dropout_p=self.dropout if self.training else 0.0
-        )
+        # 这里固定 dropout_p=0：CPU 上只要 dropout_p>0，PyTorch 就走不了融合的
+        # SDPA 实现，退化到朴素路径，实测 6.5 s/步 变 20 s/步、内存从 2.5 GB 涨到 4.9 GB。
+        # 正则化交给 embedding / MLP 的 dropout（config 里的 cfg["dropout"]）。
+        y = F.scaled_dot_product_attention(q, k, v, is_causal=True, dropout_p=0.0)
         y = y.transpose(1, 2).contiguous().view(B, T, C)
         return self.o_proj(y)
 

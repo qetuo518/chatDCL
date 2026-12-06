@@ -40,12 +40,21 @@ def main():
     ap.add_argument("--vocab", default=os.path.join(HERE, "data", "vocab.json"))
     ap.add_argument("--out", default=None)
     ap.add_argument("--dtype", default="f32", choices=["f16", "f32"])
+    ap.add_argument("--bpe", default=None,
+                    help="走字节级 BPE 词表：给 bpe.py 产出的 json，分词器类型写 gpt2 + merges")
+    ap.add_argument("--bpe-pre", default="default", help="BPE 预切分规则：default / qwen2 / deepseek-llm 等")
     args = ap.parse_args()
 
     ck = torch.load(args.ckpt, map_location="cpu")
     cfg = ck["cfg"]
     sd = ck["model"]
-    itos, _ = load_vocab(args.vocab)
+    bpe = None
+    if args.bpe:
+        from bpe import load as load_bpe
+        bpe_tokens, bpe_merges = load_bpe(args.bpe)
+        itos = bpe_tokens
+    else:
+        itos, _ = load_vocab(args.vocab)
 
     n_layer = cfg["n_layer"]
     n_head = cfg["n_head"]
@@ -102,18 +111,34 @@ def main():
         else:
             types.append(TOKEN_NORMAL)
 
-    w.add_tokenizer_model("llama")
-    w.add_token_list(itos)
-    w.add_token_types(types)
-    w.add_token_scores([0.0] * len(itos))
-    w.add_bos_token_id(1)
-    w.add_eos_token_id(3)
-    w.add_unk_token_id(4)
-    w.add_pad_token_id(0)
-    w.add_add_bos_token(False)
-    w.add_add_space_prefix(False)      # 中文不需要 sentencepiece 的空格前缀
-    w.add_remove_extra_whitespaces(False)
-    w.add_chat_template(CHAT_TEMPLATE)
+    if args.bpe:
+        # 字节级 BPE：llama.cpp 的 gpt2 分词器，靠 merges 表合并，
+        # 词表里的 token 已经是 bytes_to_unicode 映射后的形式（见 bpe.py）。
+        w.add_tokenizer_model("gpt2")
+        w.add_tokenizer_pre(args.bpe_pre)      # 不做正则预切分，整段文本直接跑 BPE
+        w.add_token_list(itos)
+        w.add_token_types(types)
+        w.add_token_merges([f"{itos[a]} {itos[b]}" for a, b in bpe_merges])
+        w.add_bos_token_id(1)
+        w.add_eos_token_id(3)
+        w.add_unk_token_id(4)
+        w.add_pad_token_id(0)
+        w.add_add_bos_token(False)
+        w.add_add_eos_token(False)
+        w.add_chat_template(CHAT_TEMPLATE)
+    else:
+        w.add_tokenizer_model("llama")
+        w.add_token_list(itos)
+        w.add_token_types(types)
+        w.add_token_scores([0.0] * len(itos))
+        w.add_bos_token_id(1)
+        w.add_eos_token_id(3)
+        w.add_unk_token_id(4)
+        w.add_pad_token_id(0)
+        w.add_add_bos_token(False)
+        w.add_add_space_prefix(False)      # 中文不需要 sentencepiece 的空格前缀
+        w.add_remove_extra_whitespaces(False)
+        w.add_chat_template(CHAT_TEMPLATE)
 
     # ---- 权重：llama.cpp 的 llama 架构张量名
     w.add_tensor("token_embd.weight", conv(sd["tok_emb.weight"]))
