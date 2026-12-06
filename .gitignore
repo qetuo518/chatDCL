@@ -1,0 +1,18 @@
+# 训练产物，不进仓库
+checkpoints/
+data/*.bin
+data/vocab.json
+*.gguf
+
+# 语料原始数据：体积大，且来源授权不明，不进仓库
+raw/
+data/corpus_xiaohuangji*.txt
+
+# 本地运行时
+tools/
+*.log
+*.err
+*.zip
+metrics.csv
+__pycache__/
+.venv/

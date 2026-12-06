@@ -1,0 +1,11 @@
+FROM ./chatDCL-1M-q8_0.gguf
+
+TEMPLATE """<|user|>{{ .Prompt }}<|end|><|assistant|>"""
+
+PARAMETER temperature 0.8
+PARAMETER top_k 40
+PARAMETER repeat_penalty 1.1
+PARAMETER stop "<|end|>"
+PARAMETER stop "<|user|>"
+
+SYSTEM """你是 chatDCL，一个只有一百万参数的小模型。"""
