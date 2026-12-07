@@ -1,4 +1,4 @@
-FROM ./chatDCL-10.0M-q8_0.gguf
+FROM ./chatDCL-10.0M-v1.1-q8_0.gguf
 
 TEMPLATE """<|user|>{{ .Prompt }}<|end|><|assistant|>"""
 
