@@ -67,11 +67,28 @@ def main():
     ap.add_argument("--vocab", default=None,
                     help="复用已有的 vocab.json（换了语料但想接着用老检查点时必加，"
                          "否则字频排序变化会让 token id 全部错位）")
+    ap.add_argument("--corpus", default=None,
+                    help="只读这几份语料（逗号分隔，相对 data/ 或绝对路径）。"
+                         "不写就按老规矩读 data/corpus*.txt 全部")
     args = ap.parse_args()
 
-    files = sorted(glob.glob(os.path.join(DATA_DIR, "corpus*.txt")))
-    if not files:
-        sys.exit(f"找不到语料文件：{CORPUS}")
+    if args.corpus:
+        files = []
+        for p in args.corpus.split(","):
+            p = p.strip()
+            files.append(p if os.path.isabs(p) else os.path.join(DATA_DIR, p))
+        for p in files:
+            if not os.path.exists(p):
+                sys.exit(f"找不到语料文件：{p}")
+    else:
+        files = sorted(glob.glob(os.path.join(DATA_DIR, "corpus*.txt")))
+        if not files:
+            sys.exit(f"找不到语料文件：{CORPUS}")
+        if len(files) > 1:
+            print(f"注意：data/ 下匹配到 {len(files)} 个 corpus*.txt，会全部读进来：")
+            for p in files:
+                print(f"  - {os.path.basename(p)}")
+            print("  只想要其中一份就加 --corpus data/xxx.txt")
 
     dialogues = []
     for path in files:
