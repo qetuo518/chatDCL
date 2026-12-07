@@ -141,16 +141,19 @@ class ChatDCL(nn.Module):
     def generate(self, idx, max_new_tokens=120, temperature=0.8, top_k=40, top_p=1.0,
                  repetition_penalty=1.0, stop_id=None):
         self.eval()
+        # 只惩罚本次新生成的 token：把提示词也一起惩罚会让模型刻意躲开问题里的字
+        base_len = idx.shape[1]
         for _ in range(max_new_tokens):
             logits, _ = self(idx[:, -self.block_size:])
             logits = logits[:, -1, :].float()
 
             # 重复惩罚：已经出现过的字，压低它的分数，避免车轱辘话
-            if repetition_penalty and repetition_penalty != 1.0:
-                score = torch.gather(logits, 1, idx)
+            if repetition_penalty and repetition_penalty != 1.0 and idx.shape[1] > base_len:
+                gen_ids = idx[:, base_len:]
+                score = torch.gather(logits, 1, gen_ids)
                 score = torch.where(score < 0, score * repetition_penalty,
                                     score / repetition_penalty)
-                logits = logits.scatter(1, idx, score)
+                logits = logits.scatter(1, gen_ids, score)
 
             logits = logits / max(temperature, 1e-4)
             if top_k:

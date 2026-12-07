@@ -42,8 +42,10 @@ def parse(path):
                                  ("助手：", "assistant"), ("助手:", "assistant"),
                                  ("<用户>", "user"), ("<助手>", "assistant")):
                 if line.startswith(prefix):
-                    # 上一句是助手、这一句又是用户，说明是一段新对话
-                    if role == "user" and turns and turns[-1][0] == "assistant":
+                    # 连续两条 user（说明上一段没写助手回复）当作新对话；
+                    # 其余情况一律并进同一段 —— 这样一段可以有很多轮，
+                    # 模型才学得到"上一句指代什么"。
+                    if role == "user" and turns and turns[-1][0] == "user":
                         dialogues.append(turns)
                         turns = []
                     turns.append((role, line[len(prefix):].strip()))
@@ -59,6 +61,14 @@ def parse(path):
 
 
 def main():
+    import argparse
+
+    ap = argparse.ArgumentParser(description="语料 -> vocab.json + train.bin / val.bin")
+    ap.add_argument("--vocab", default=None,
+                    help="复用已有的 vocab.json（换了语料但想接着用老检查点时必加，"
+                         "否则字频排序变化会让 token id 全部错位）")
+    args = ap.parse_args()
+
     files = sorted(glob.glob(os.path.join(DATA_DIR, "corpus*.txt")))
     if not files:
         sys.exit(f"找不到语料文件：{CORPUS}")
@@ -77,18 +87,29 @@ def main():
     n_bytes = MODEL.get("n_byte_tokens", 256)
     max_chars = MODEL["vocab_target"] - len(SPECIALS) - n_bytes
 
-    # 按字频取前 max_chars 个字；剩下的字不丢弃，编码时拆成字节 token
-    freq = Counter(ch for d in dialogues for _, t in d for ch in t)
-    kept_chars = [ch for ch, _ in freq.most_common(max_chars)]
-    total = sum(freq.values())
-    covered = sum(c for _, c in freq.most_common(max_chars))
-    itos = SPECIALS + sorted(kept_chars) + [byte_token(i) for i in range(n_bytes)]
-    stoi = {ch: i for i, ch in enumerate(itos)}
-    vocab_size = len(itos)
+    if args.vocab:
+        with open(args.vocab, encoding="utf-8") as f:
+            itos = json.load(f)
+        stoi = {t: i for i, t in enumerate(itos)}
+        total = sum(len(t) for d in dialogues for _, t in d)
+        covered = sum(1 for d in dialogues for _, t in d for ch in t if ch in stoi)
+        print(f"复用词表 {args.vocab}（{len(itos)} 项），字面覆盖率 {covered / total:.3%}")
+    else:
+        # 按字频取前 max_chars 个字；剩下的字不丢弃，编码时拆成字节 token
+        freq = Counter(ch for d in dialogues for _, t in d for ch in t)
+        kept_chars = [ch for ch, _ in freq.most_common(max_chars)]
+        total = sum(freq.values())
+        covered = sum(c for _, c in freq.most_common(max_chars))
+        itos = SPECIALS + sorted(kept_chars) + [byte_token(i) for i in range(n_bytes)]
+        stoi = {ch: i for i, ch in enumerate(itos)}
+        vocab_size = len(itos)
     print(f"对话段数: {len(dialogues):,}")
     print(f"字符总数: {total:,}")
-    print(f"不同字符: {len(freq):,}，保留 {len(kept_chars):,} 个，覆盖 {covered / total:.3%}")
-    print(f"词表大小: {vocab_size}（含 {n_bytes} 个字节回退 token）")
+    if args.vocab:
+        print(f"词表大小: {len(itos)}（复用，覆盖 {covered / total:.3%} 的字）")
+    else:
+        print(f"不同字符: {len(freq):,}，保留 {len(kept_chars):,} 个，覆盖 {covered / total:.3%}")
+        print(f"词表大小: {vocab_size}（含 {n_bytes} 个字节回退 token）")
 
     def encode(text):
         return tok_encode(text, stoi)
