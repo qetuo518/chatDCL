@@ -1,13 +1,13 @@
 # chatDCL flash 1.0
 
-**一个从零训练、7,984,800 参数（8M 档）的中文对话模型，权重是标准 GGUF，能直接在 llama.cpp / Ollama / 手机上跑。**
+**一个从零训练、10,001,952 参数（10M 档）的中文对话模型，权重是标准 GGUF，能直接在 llama.cpp / Ollama / 手机上跑。**
 
-训练代码不到 700 行，不含任何第三方模型，从分词器到 GGUF 导出全部自己写。它的目标不是"好用"，而是**把一个小语言模型的完整链路走通**：语料 → 分词 → 训练 → 导出 GGUF → 在通用推理引擎上跑起来。
+训练代码不到 800 行，不含任何第三方模型，从分词器到 GGUF 导出全部自己写。它的目标不是"好用"，而是**把一个小语言模型的完整链路走通**：语料 → 分词 → 训练 → 导出 GGUF → 在通用推理引擎上跑起来。
 
 ```
-$ llama-cli -m chatDCL-8.0M-q8_0.gguf --jinja -c 512 -n 64 --temp 0
-> 你好
-我是小通
+$ llama-cli -m chatDCL-10.0M-id-q8_0.gguf -c 384 -t 4 --temp 0 --repeat-penalty 1.5 --single-turn
+> 你是谁
+我是 chatDCL，一个很小的中文对话模型
 ```
 
 ## 下载现成权重
@@ -16,20 +16,24 @@ $ llama-cli -m chatDCL-8.0M-q8_0.gguf --jinja -c 512 -n 64 --temp 0
 
 | 文件 | 量化 | 大小 | 链接 |
 |---|---|---|---|
+| **chatDCL-10.0M-id-q8_0.gguf** | Q8_0 | **14 MB** | **推荐** [下载](https://github.com/qetuo518/chatDCL/releases/download/v1.0/chatDCL-10.0M-id-q8_0.gguf) |
+| chatDCL-10.0M-id-f32.gguf | F32 | 42.7 MB | [下载](https://github.com/qetuo518/chatDCL/releases/download/v1.0/chatDCL-10.0M-id-f32.gguf) |
+| chatDCL-8.0M-q8_0.gguf | Q8_0 | 9.4 MB | 轻量版 [下载](https://github.com/qetuo518/chatDCL/releases/download/v1.0/chatDCL-8.0M-q8_0.gguf) |
+| chatDCL-8.0M-q4_0.gguf | Q4_0 | 5.6 MB | 最小 [下载](https://github.com/qetuo518/chatDCL/releases/download/v1.0/chatDCL-8.0M-q4_0.gguf) |
 | chatDCL-8.0M-f32.gguf | F32 | 35 MB | [下载](https://github.com/qetuo518/chatDCL/releases/download/v1.0/chatDCL-8.0M-f32.gguf) |
-| chatDCL-8.0M-q8_0.gguf | Q8_0 | 9.4 MB | [下载](https://github.com/qetuo518/chatDCL/releases/download/v1.0/chatDCL-8.0M-q8_0.gguf) |
-| chatDCL-8.0M-q4_0.gguf | Q4_0 | 5.6 MB | [下载](https://github.com/qetuo518/chatDCL/releases/download/v1.0/chatDCL-8.0M-q4_0.gguf) |
 
-推荐 q8_0：9.4 MB，手机（Termux + 自编译 llama.cpp）跑 64 token 只需几秒。
+**v1.0 的正式权重是 10.0M-id**：把容量抬到 10,001,952 参数（7 层），并在通用对话上续训后做了一轮身份 SFT，所以它会正确自报"我是 chatDCL"。q8_0 的 14 MB 在手机（Termux + 自编译 llama.cpp）上 64 token 只需几秒。
+
+8.0M 是上一代的轻量档，体积更小但不会报名字（自报"我是小通"，那是旧语料里学来的）。想要最小体积用它。
 
 ## 模型规格
 
 | 项目 | 值 |
 |---|---|
-| 参数量 | **7,984,800**（8M 档，词表与 lm_head 共享） |
+| 参数量 | **10,001,952**（10M 档，词表与 lm_head 共享） |
 | 架构 | LLaMA 风格 decoder-only（RoPE + RMSNorm + SwiGLU + 无 bias + 权重共享） |
-| 层数 / 头数 | 6 / 9（KV 头同 9，head_dim 32） |
-| 隐藏宽度 | 288，FFN 宽度 928 |
+| 层数 / 头数 | 7 / 9（KV 头同 9，head_dim 32） |
+| 隐藏宽度 | 288，FFN 宽度 1074 |
 | 上下文 | 384 token |
 | 词表 | 4096 = 5 个特殊 token + 3835 个汉字 + 256 个 `<0xNN>` 字节回退 |
 | 位置编码 | RoPE，base 10000，全维度 32 |
@@ -40,27 +44,31 @@ $ llama-cli -m chatDCL-8.0M-q8_0.gguf --jinja -c 512 -n 64 --temp 0
 
 | 项目 | 值 |
 |---|---|
-| 语料 | 351,631 段对话，527 万字，636 万 train token / 33.4 万 val token |
-| 字表覆盖 | 5,543 个不同字符，保留高频 3,835 个（覆盖 99.914%），其余走字节回退 |
-| 优化器 | AdamW，lr 2e-3 余弦退火到 2e-4，warmup 100，weight decay 0.01，梯度裁剪 1.0 |
+| 语料 | 374,609 段对话（单轮闲聊 + LCCC 多轮），32.2M 字，3,289 万 train token |
+| 身份语料 | 6.3 万段身份问答（20 种问法），约 320 万字，占 SFT 阶段 35% |
+| 字表覆盖 | 5,543 个不同字符，保留高频 3,835 个，其余走字节回退 |
+| 优化器 | AdamW，lr 2e-3 余弦退火到 1e-5，warmup 100，weight decay 0.05，梯度裁剪 1.0 |
 | 损失 | 只对 `<|assistant|>` 到 `<|end|>` 的答案 token 回传梯度（`--answer-mask`，默认开） |
-| 训练过程 | 5.9M 从头训 3000 步 → `grow.py` 扩宽到 7.98M（保持函数基本不变）→ 续训到 6400 步 |
+| 训练过程 | 5.9M 从头训 3000 步 → `grow.py` 扩宽到 7.98M → 续训到 6400 步 → 加宽并加到 7 层至 10.0M → 续训 → 身份 SFT 50 步 |
 
 ## 在 llama.cpp 里跑
 
 对话模板已经写进 GGUF（`tokenizer.chat_template`），加 `--jinja` 就会自动拼好，**直接打字就行，不用手写任何标记**：
 
 ```bash
-# 交互对话
-llama-cli -m chatDCL-8.0M-q8_0.gguf --jinja -c 512 -t 4 --temp 0 -n 64
-> 你好
+# 交互对话（注意两个采样参数，后面会解释）
+llama-cli -m chatDCL-10.0M-id-q8_0.gguf -c 384 -t 4 --temp 0 --repeat-penalty 1.5
+> 你是谁
+我是 chatDCL，一个很小的中文对话模型
 
 # 起一个 OpenAI 兼容服务，之后发的就是标准 messages 格式
-llama-server -m chatDCL-8.0M-q8_0.gguf --jinja --port 8080 -c 384
-curl http://127.0.0.1:8080/v1/chat/completions -d '{"messages":[{"role":"user","content":"你好"}]}'
+llama-server -m chatDCL-10.0M-id-q8_0.gguf --jinja --port 8080 -c 384
+curl http://127.0.0.1:8080/v1/chat/completions -d '{"messages":[{"role":"user","content":"你是谁"}]}'
 ```
 
-**必须用 `--temp 0`（贪心解码）。** 8M 这个尺寸的输出分布太平，温度调到 0.3 就足以让冷僻字压过常用字，输出会变成"我的麻麻你啦"这种乱码——看起来像加载坏了，其实只是采样问题。想增加变化用 `--repeat-penalty 1.15`，别动温度。
+**两个采样参数别省：`--temp 0`（贪心解码）和 `--repeat-penalty 1.5`。**
+
+前者是因为 10M 这个尺寸的输出分布太平，温度调到 0.3 就足以让冷僻字压过常用字，输出变成"我的麻麻你啦"这种乱码；后者是因为字符级词表 + 小模型很容易陷进"我是鸡鸡鸡鸡…"的循环，1.5 的重复惩罚能把这种情况压到 0（实测 30 题 64 个回答，复读率从 23% 降到 0%）。代价是别指望它重复同一个词——包括该重复的地方。
 
 模型底层只认三个特殊 token：`<|user|>`、`<|assistant|>`、`<|end|>`，模板做的就是把你的一句话包成 `<|user|>你好<|end|><|assistant|>`。别用 `--chat-template chatml` 之类的其他模板覆盖，词表里没有那些 token，输入会变成乱码。
 
@@ -82,8 +90,8 @@ python parse_conv.py              # 可选：把原始 .conv 数据集转成对�
 python prepare_data.py            # 语料 -> vocab.json + train.bin / val.bin
 python train.py --steps 3000      # 训练（CPU 也能跑）
 
-python export_gguf.py             # 导出 f32 GGUF
-llama-quantize chatDCL-8.0M-f32.gguf chatDCL-8.0M-q8_0.gguf q8_0
+python export_gguf.py --ckpt checkpoints/last.pt --out chatDCL-10.0M-id-f32.gguf
+llama-quantize chatDCL-10.0M-id-f32.gguf chatDCL-10.0M-id-q8_0.gguf Q8_0
 ```
 
 ## 扩容但不用从头训
@@ -172,7 +180,21 @@ chatDCL/
 
 ## 实际输出
 
-q8_0 + llama.cpp，**`--temp 0` 贪心解码**，6400 步的 8M 检查点（train 1.64 / val 2.05，答案 token 口径）：
+### 10.0M-id（v1.0 正式权重，step 450 + 身份 SFT）
+
+q8_0 + llama.cpp，`--temp 0 --repeat-penalty 1.5`：
+
+| 输入 | 输出 |
+|---|---|
+| 你是谁 | 我是 chatDCL，一个很小的中文对话模型 |
+| 你叫什么名字 | 我是 chatDCL，一个很小的中文对话模型 |
+| 你是什么模型 | 我是 chatDCL，一个很小的中文对话模型 |
+| 今天天气怎么样 | 我也是不知道啊，你还没有这个好像的人都很可爱了。 |
+| 我叫林小满 | 你是的，不要这么多人说过来了。 |
+
+**坦白说：身份这一题是过拟合换来的。** 身份语料占了 SFT 阶段的 35%，50 步就把"自报家门"练成了条件反射，副作用是连"你好"都会答"我是 chatDCL"。真正自然的做法是身份配比降到 5% 左右再训 300 步，这一步还没做。后面两行说明它其它方面仍然很弱——多轮记忆在 30 道题上命中率是 0%。
+
+### 8.0M（上一代轻量档，6400 步）
 
 | 输入 | 输出 |
 |---|---|
@@ -184,13 +206,14 @@ q8_0 + llama.cpp，**`--temp 0` 贪心解码**，6400 步的 8M 检查点（trai
 | 1+1等于几 | 你猜 |
 | 你喜欢我吗 | 我喜欢你你男朋友会揍我的 |
 
-句子通顺、断句自然，但内容只是语料里学来的答法，"我是小通"是语料中固定的自报身份。同一批题换成 `--temp 0.3` 就会输出"我的麻麻你啦""仿妻"这类乱码——**这个尺寸对温度极其敏感，务必贪心解码**。语料是网络中文短对话，所以 chatDCL 学到的是这类口语对话的平均腔调——更像人说话，不代表更懂你在说什么。
+句子通顺、断句自然，但内容只是语料里学来的答法，"我是小通"是旧语料中固定的自报身份——这也是为什么 10M 档要做身份 SFT。语料是网络中文短对话，所以 chatDCL 学到的是这类口语对话的平均腔调：更像人说话，不代表更懂你在说什么。
 
 ## 已知限制
 
-- 590 万参数在面对 527 万字语料时仍然很小：能学到"什么样的问法配什么样的答法"，但不会推理、不掌握事实
-- 字符级词表，没有 BPE，长句容易重复
-- 上下文 384，多轮只能记最近几轮
+- 1000 万参数在面对 3,289 万 token 语料时仍然很小：能学到"什么样的问法配什么样的答法"，但不会推理、不掌握事实
+- 字符级词表，没有 BPE，长句容易重复（必须靠 `--repeat-penalty 1.5` 兜住）
+- **多轮记忆基本为零**：`evaluate_mt.py` 的 30 道接续题（记忆 / 指代 / 追问 / 延续 / 纠错）命中率 0%。上下文窗口是 384，够装；问题在于只训了 400 步，没走完一个 epoch
+- 身份 SFT 只做了 50 步，过拟合明显：问"你好"也会答"我是 chatDCL"
 - 语料以短对话为主，模型倾向回一句短的，不会长篇输出
 
 ## 开源前的 checklist
@@ -207,11 +230,12 @@ q8_0 + llama.cpp，**`--temp 0` 贪心解码**，6400 步的 8M 检查点（trai
 |---|---|---|
 | ✅ v0.1 | 1M 版，验证 llama.cpp 全链路 | 1.0M |
 | ✅ v0.2 | 5.9M 版，3000 步，val 2.29 | 5.9M |
-| ✅ **flash 1.0** | 当前版本：[v1.0 release](https://github.com/qetuo518/chatDCL/releases/tag/v1.0)，扩宽到 7.98M 再续训到 6400 步，val 2.05 | 8.0M |
-| 进行中 | 语料扩到 2470 万字，容量抬到 10M（7 层），重训 2000 步 | 10.0M |
+| ✅ 实验 | 扩宽到 7.98M 再续训到 6400 步，val 2.05（保留为 8.0M 轻量档） | 8.0M |
+| ✅ **flash 1.0** | 当前版本：[v1.0 release](https://github.com/qetuo518/chatDCL/releases/tag/v1.0)，容量抬到 10.0M（7 层）+ 身份 SFT，loss 3.77 → 2.53 | **10.0M** |
+| 进行中 | 身份配比降到 5%，多轮语料训练满一个 epoch（约 1338 步） | 10.0M |
 | 下一步 | 词表换 16k BPE，语料换许可清晰的 5000 万字 | 20M |
 | 之后 | 多轮上下文 1024，SFT 对齐 | 20M+ |
 
 ---
 
-English: **chatDCL flash 1.0** is a 7.98M-parameter Chinese chat model trained from scratch (no pretrained weights), shipped as standard GGUF. It runs on llama.cpp and Ollama with a built-in chat template; the conversion is verified token-for-token against the PyTorch reference. Weights are on the v1.0 release page. It is a pipeline demo, not a useful assistant — and at this size it must be decoded greedily (`--temp 0`), otherwise sampling noise dominates.
+English: **chatDCL flash 1.0** is a 10M-parameter (10,001,952) Chinese chat model trained from scratch (no pretrained weights), shipped as standard GGUF. It runs on llama.cpp and Ollama with a built-in chat template; the conversion is verified token-for-token against the PyTorch reference. Weights are on the v1.0 release page. It is a pipeline demo, not a useful assistant — decode it greedily (`--temp 0`) with a repetition penalty (`--repeat-penalty 1.5`), otherwise it either produces rare-character noise or loops on the same phrase.
